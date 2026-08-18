@@ -1,4 +1,9 @@
-import { Router } from "express";
+import {
+  Router,
+  type NextFunction,
+  type Request,
+  type Response,
+} from "express";
 import {
   createAnnouncement,
   deleteAnnouncement,
@@ -19,14 +24,41 @@ import {
   updateAnnouncementSchema,
 } from "../validators/announcements.validator.ts";
 import { registry } from "../openapi.ts";
+import { z } from "zod";
+import { upload } from "../middleware/upload.ts";
 
 const router = Router();
+const createAnnouncementFormSchema = createAnnouncementSchema.extend({
+  image: z.string().openapi({ format: "binary" }).optional(),
+});
+const updateAnnouncementFormSchema = updateAnnouncementSchema.extend({
+  image: z.string().openapi({ format: "binary" }).optional(),
+});
+
+function requireUpdatePayload(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  if (Object.keys(req.body).length === 0 && !req.file) {
+    return res.status(400).json({
+      error: "Validation failed",
+      details: {
+        formErrors: ["At least one field or an image is required"],
+        fieldErrors: {},
+      },
+    });
+  }
+
+  next();
+}
 
 router.get("/", validateQuery(announcementsQuerySchema), listAnnouncements);
 router.get("/:id", validateParams(idParamsSchema), getAnnouncement);
 router.post(
   "/",
   authenticate,
+  upload.single("image"),
   validateBody(createAnnouncementSchema),
   createAnnouncement,
 );
@@ -34,7 +66,9 @@ router.patch(
   "/:id",
   authenticate,
   validateParams(idParamsSchema),
+  upload.single("image"),
   validateBody(updateAnnouncementSchema),
+  requireUpdatePayload,
   updateAnnouncement,
 );
 router.delete(
@@ -76,7 +110,7 @@ registry.registerPath({
   request: {
     body: {
       content: {
-        "application/json": { schema: createAnnouncementSchema },
+        "multipart/form-data": { schema: createAnnouncementFormSchema },
       },
     },
   },
@@ -95,7 +129,7 @@ registry.registerPath({
     params: idParamsSchema,
     body: {
       content: {
-        "application/json": { schema: updateAnnouncementSchema },
+        "multipart/form-data": { schema: updateAnnouncementFormSchema },
       },
     },
   },

@@ -5,6 +5,7 @@ import type {
   Response,
 } from "express";
 import type { ZodType } from "zod";
+import { removeTemporaryFile } from "./upload.ts";
 
 type Target = "body" | "params" | "query";
 
@@ -13,6 +14,10 @@ function validate(schema: ZodType, target: Target): RequestHandler {
     const result = schema.safeParse(req[target]);
 
     if (!result.success) {
+      if (target === "body" && req.file) {
+        void removeTemporaryFile(req.file.path);
+      }
+
       return res.status(400).json({
         error: "Validation failed",
         details: result.error.flatten(),

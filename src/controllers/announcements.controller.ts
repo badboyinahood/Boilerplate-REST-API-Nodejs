@@ -1,6 +1,11 @@
 import type { Request, Response } from "express";
 import createError from "http-errors";
 import prisma from "../../prisma/client.ts";
+import logger from "../logger.ts";
+import {
+  removeTemporaryFile,
+  uploadAnnouncementImage,
+} from "../middleware/upload.ts";
 import type {
   CreateAnnouncementInput,
   UpdateAnnouncementInput,
@@ -63,11 +68,37 @@ export async function createAnnouncement(
   req: Request<{}, {}, CreateAnnouncementInput>,
   res: Response,
 ) {
-  const announcement = await prisma.announcement.create({
-    data: { ...req.body, userId: Number(req.user!.sub) },
-    include: includeUser,
-  });
-  res.status(201).json(announcement);
+  try {
+    const imageUrl = req.file
+      ? await uploadAnnouncementImage(req.file.path)
+      : undefined;
+
+    if (imageUrl) {
+      logger.info({ userId: Number(req.user!.sub) }, "Photo uploaded");
+    }
+
+    const announcement = await prisma.announcement.create({
+      data: {
+        ...req.body,
+        imageUrl,
+        userId: Number(req.user!.sub),
+      },
+      include: includeUser,
+    });
+
+    logger.info(
+      { announcementId: announcement.id, userId: Number(req.user!.sub) },
+      "Announcement created",
+    );
+
+    res.status(201).json(announcement);
+  } catch (error) {
+    if (req.file) {
+      await removeTemporaryFile(req.file.path);
+    }
+
+    throw error;
+  }
 }
 
 async function ownedAnnouncement(id: number, userId: number) {
@@ -85,15 +116,34 @@ export async function updateAnnouncement(
 ) {
   const id = res.locals.params.id as number;
 
-  await ownedAnnouncement(id, Number(req.user!.sub));
+  try {
+    await ownedAnnouncement(id, Number(req.user!.sub));
 
-  const announcement = await prisma.announcement.update({
-    where: { id },
-    data: req.body,
-    include: includeUser,
-  });
+    const imageUrl = req.file
+      ? await uploadAnnouncementImage(req.file.path)
+      : undefined;
 
-  res.json(announcement);
+    if (imageUrl) {
+      logger.info({ announcementId: id }, "Photo uploaded");
+    }
+
+    const announcement = await prisma.announcement.update({
+      where: { id },
+      data: {
+        ...req.body,
+        ...(imageUrl ? { imageUrl } : {}),
+      },
+      include: includeUser,
+    });
+
+    res.json(announcement);
+  } catch (error) {
+    if (req.file) {
+      await removeTemporaryFile(req.file.path);
+    }
+
+    throw error;
+  }
 }
 
 export async function deleteAnnouncement(req: Request, res: Response) {

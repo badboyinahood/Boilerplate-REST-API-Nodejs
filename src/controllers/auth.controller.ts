@@ -1,9 +1,13 @@
 import type { Request, Response } from "express";
-import bcrypt from "bcrypt";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import createError from "http-errors";
-import { randomUUID } from "node:crypto";
 import prisma from "../../prisma/client.ts";
+import logger from "../logger.ts";
+import {
+  generateTokenPair,
+  hashPassword,
+  verifyPassword,
+} from "../services/auth.service.ts";
 import type {
   LoginInput,
   RefreshInput,
@@ -20,21 +24,6 @@ const publicUser = {
 function secret() {
   if (!process.env.JWT_SECRET) throw new Error("JWT_SECRET is not configured");
   return process.env.JWT_SECRET;
-}
-
-function tokenPair(userId: number) {
-  const sub = String(userId);
-
-  return {
-    accessToken: jwt.sign({ sub, type: "access" }, secret(), {
-      expiresIn: "15m",
-      jwtid: randomUUID(),
-    }),
-    refreshToken: jwt.sign({ sub, type: "refresh" }, secret(), {
-      expiresIn: "7d",
-      jwtid: randomUUID(),
-    }),
-  };
 }
 
 async function replaceRefreshToken(userId: number, refreshToken: string) {
@@ -62,13 +51,14 @@ export async function register(
       username,
       email,
       name,
-      password: await bcrypt.hash(password, 10),
+      password: await hashPassword(password),
     },
     select: publicUser,
   });
-  const tokens = tokenPair(user.id);
+  const tokens = generateTokenPair(user.id);
 
   await replaceRefreshToken(user.id, tokens.refreshToken);
+  logger.info({ userId: user.id, username }, "User registered");
 
   res.status(201).json({ user, ...tokens });
 }
@@ -79,13 +69,14 @@ export async function login(
 ) {
   const { username, password } = req.body;
   const user = await prisma.user.findUnique({ where: { username } });
-  if (!user || !(await bcrypt.compare(password, user.password))) {
+  if (!user || !(await verifyPassword(password, user.password))) {
     throw createError(401, "Invalid credentials");
   }
 
-  const tokens = tokenPair(user.id);
+  const tokens = generateTokenPair(user.id);
 
   await replaceRefreshToken(user.id, tokens.refreshToken);
+  logger.info({ userId: user.id, username }, "User logged in");
 
   const { password: _password, createdAt: _createdAt, ...safeUser } = user;
 
@@ -111,7 +102,7 @@ export async function refresh(
       throw new Error("Missing token");
     }
 
-    const tokens = tokenPair(stored.userId);
+    const tokens = generateTokenPair(stored.userId);
 
     await replaceRefreshToken(stored.userId, tokens.refreshToken);
 

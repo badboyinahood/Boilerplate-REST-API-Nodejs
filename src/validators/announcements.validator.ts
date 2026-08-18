@@ -3,16 +3,12 @@ import { z } from "zod";
 export const announcementFields = {
   title: z.string().trim().min(5).max(50),
   description: z.string().trim().min(10),
-  price: z.number().positive(),
+  price: z.coerce.number().positive(),
   category: z.enum(["sale", "service", "job", "other"]),
 };
 
 export const createAnnouncementSchema = z.object(announcementFields).strict();
-export const updateAnnouncementSchema = createAnnouncementSchema
-  .partial()
-  .refine((data) => Object.keys(data).length > 0, {
-    message: "At least one field is required",
-  });
+export const updateAnnouncementSchema = createAnnouncementSchema.partial();
 
 export const idParamsSchema = z.object({
   id: z.coerce.number().int().positive(),

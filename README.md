@@ -20,6 +20,10 @@ REST API для дошки оголошень з JWT-автентифікаці�
 | Zod                            | Валідація вхідних даних         |
 | bcrypt                         | Хешування паролів               |
 | jsonwebtoken                   | JWT-автентифікація              |
+| Helmet, CORS, rate limiting    | Безпека HTTP API                |
+| Pino                           | Логування                       |
+| Multer, Cloudinary             | Завантаження фото               |
+| Vitest                         | Автоматизоване тестування       |
 | @asteasolutions/zod-to-openapi | Генерація OpenAPI документації  |
 | swagger-ui-express             | Swagger UI                      |
 | dotenv                         | Змінні середовища               |
@@ -43,6 +47,10 @@ cp .env.example .env
 ```env
 DATABASE_URL=postgresql://postgres:password@localhost:5432/announcements?schema=public
 JWT_SECRET=your-secret-key-at-least-256-bits-long
+CLOUDINARY_CLOUD_NAME=your-cloud-name
+CLOUDINARY_API_KEY=your-api-key
+CLOUDINARY_API_SECRET=your-api-secret
+ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3000
 ```
 
 4. Застосуйте міграцію:
@@ -75,8 +83,8 @@ npm run dev
 | ------ | -------------------- | ----------------------------------------- | ---- |
 | GET    | `/announcements`     | Список з пагінацією, пошуком, сортуванням | Ні   |
 | GET    | `/announcements/:id` | Деталі оголошення                         | Ні   |
-| POST   | `/announcements`     | Створення оголошення                      | Так  |
-| PATCH  | `/announcements/:id` | Часткове оновлення (власне)               | Так  |
+| POST   | `/announcements`     | Створення з опціональним фото             | Так  |
+| PATCH  | `/announcements/:id` | Оновлення даних або фото (власне)         | Так  |
 | DELETE | `/announcements/:id` | Видалення (власне)                        | Так  |
 
 ## Параметри запитів
@@ -107,7 +115,12 @@ npm run dev
 | `price`       | число, обов'язкове, > 0                                |
 | `category`    | рядок, обов'язковий: `sale`, `service`, `job`, `other` |
 
-PATCH використовує ті ж правила валідації, але всі поля опціональні (хоча б одне має бути присутнє).
+PATCH використовує ті ж правила валідації, але всі поля опціональні. Має бути
+присутнє хоча б одне поле або фото.
+
+POST і PATCH приймають `multipart/form-data`. Файл передається в полі `image`,
+завантажується до Cloudinary та видаляється з локальної директорії `uploads/`.
+Максимальний розмір файлу — 5 MB.
 
 ## Структура проекту
 
@@ -159,6 +172,8 @@ boilerplate/
 | `npm start`               | Запуск у виробничому режимі          |
 | `npm run prisma:migrate`  | Створення та застосування міграцій   |
 | `npm run prisma:generate` | Генерація Prisma Client              |
+| `npm run typecheck`       | Перевірка TypeScript                 |
+| `npm test`                | Запуск тестів Vitest                  |
 
 ## Документація API
 
@@ -170,7 +185,7 @@ Swagger UI доступний за адресою: http://localhost:3000/api-doc
 
 - `User` — `username` (унікальний), хешований `password`, `email` (унікальний), `name`, `createdAt`
 - `RefreshToken` — `token` (унікальний), зв'язок з `User`
-- `Announcement` — `title`, `description`, `price`, `category`, зв'язок з `User`, `createdAt`, `updatedAt`
+- `Announcement` — `title`, `description`, `price`, `category`, опціональний `imageUrl`, зв'язок з `User`, `createdAt`, `updatedAt`
 
 ## Ліцензія
 

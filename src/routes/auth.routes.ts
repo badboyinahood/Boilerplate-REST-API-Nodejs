@@ -14,9 +14,22 @@ import {
   registerSchema,
 } from "../validators/auth.validator.ts";
 import { registry } from "../openapi.ts";
+import { rateLimit } from "express-rate-limit";
 
 const router = Router();
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    res.status(429).json({
+      error: "Too many requests, please try again later",
+    });
+  },
+});
 
+router.use(authLimiter);
 router.post("/register", validateBody(registerSchema), register);
 router.post("/login", validateBody(loginSchema), login);
 router.post("/refresh", validateBody(refreshSchema), refresh);
